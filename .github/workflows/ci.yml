@@ -35,7 +35,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Build with Gradle
-        run: ./gradlew build
+        run: ./gradlew build --init-script .github/gradle/maven-central-mirror.init.gradle
 
       - name: Upload Fabric build
         uses: actions/upload-artifact@v7

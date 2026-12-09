@@ -1,0 +1,35 @@
+// CI-only: route all Maven Central traffic through Google's mirror.
+// repo.maven.apache.org rate-limits shared GitHub runner IPs (HTTP 429),
+// which fails the build whenever the Gradle cache is cold.
+// Applied with `--init-script` in .github/workflows/ci.yml; local builds are unaffected.
+
+def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+// Point every mavenCentral() repository at the mirror, including ones added
+// later by plugins (Loom, ModDevGradle) or by the buildSrc convention plugin.
+def redirectCentral = { RepositoryHandler repos ->
+    repos.withType(MavenArtifactRepository).configureEach { repo ->
+        if (repo.url?.host == 'repo.maven.apache.org') {
+            repo.url = mirrorUrl
+        }
+    }
+}
+
+beforeSettings { settings ->
+    def repos = settings.pluginManagement.repositories
+    redirectCentral(repos)
+    // The Gradle Plugin Portal is listed before mavenCentral() in settings.gradle and
+    // redirects plugin dependencies (e.g. Loom's gson/asm) to repo.maven.apache.org,
+    // so also put the mirror ahead of it.
+    def mirror = repos.maven {
+        name = 'MavenCentralMirror'
+        url = mirrorUrl
+    }
+    repos.remove(mirror)
+    repos.addFirst(mirror)
+}
+
+allprojects {
+    redirectCentral(buildscript.repositories)
+    redirectCentral(repositories)
+}
